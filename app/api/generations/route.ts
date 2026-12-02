@@ -57,11 +57,11 @@ export async function POST(request: NextRequest) {
   const duration = Number(body.duration || 5);
   if (prompt.length < 8 || prompt.length > 2000) return NextResponse.json({ error: "A descrição deve ter entre 8 e 2.000 caracteres." }, { status: 400 });
   // Agnes Video 2.5 Flash accepts 4–12 seconds and 720P only.
-  if (!["16:9", "9:16", "1:1"].includes(aspectRatio) || !Number.isInteger(duration) || duration < 4 || duration > 12) {
-    return NextResponse.json({ error: "Use duração entre 4 e 12 segundos e um formato de tela suportado." }, { status: 400 });
+  if (!["16:9", "9:16", "1:1"].includes(aspectRatio) || ![5, 10].includes(duration)) {
+    return NextResponse.json({ error: "Formato ou duração não suportados pela configuração atual." }, { status: 400 });
   }
 
-  const credits = duration <= 5 ? 10 : 18;
+  const credits = duration === 5 ? 10 : 18;
   const { data: reservation, error: reserveError } = await supabase.rpc("start_video_generation", {
     p_prompt: prompt, p_aspect_ratio: aspectRatio, p_duration_seconds: duration, p_credits: credits
   });

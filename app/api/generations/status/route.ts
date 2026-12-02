@@ -7,13 +7,14 @@ export const dynamic = "force-dynamic";
 const MODEL = "fal-ai/kling-video/v2.6/pro/text-to-video";
 
 export async function GET(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return NextResponse.json({ error: "Faça login para continuar." }, { status: 401 });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const falKey = process.env.FAL_KEY;
-  if (!supabaseUrl || !anonKey || !falKey) return NextResponse.json({ error: "Integração não configurada no servidor." }, { status: 503 });
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !anonKey || !falKey || !serviceRoleKey) return NextResponse.json({ error: "Integração não configurada no servidor." }, { status: 503 });
 
   const supabase = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -22,6 +23,7 @@ export async function GET(request: NextRequest) {
   const { data: authData, error: authError } = await supabase.auth.getUser(token);
   if (authError || !authData.user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
 
+  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const generationId = request.nextUrl.searchParams.get("id");
   if (!generationId) return NextResponse.json({ error: "Informe o ID da geração." }, { status: 400 });
 
@@ -44,8 +46,8 @@ export async function GET(request: NextRequest) {
 
     if (statusData.status === "COMPLETED") {
       if (statusData.error) {
-        await supabase.rpc("finish_video_generation", {
-          p_generation_id: generation.id, p_provider_job_id: generation.provider_job_id,
+        await admin.rpc("finish_video_generation", {
+          p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
           p_output_url: null, p_error_message: String(statusData.error)
         });
         return NextResponse.json({ status: "failed", error: "A geração falhou. Os créditos foram devolvidos." });
@@ -56,21 +58,21 @@ export async function GET(request: NextRequest) {
       const resultData = await resultResponse.json();
       const videoUrl = resultData.video?.url;
       if (!resultResponse.ok || typeof videoUrl !== "string") {
-        await supabase.rpc("finish_video_generation", {
-          p_generation_id: generation.id, p_provider_job_id: generation.provider_job_id,
+        await admin.rpc("finish_video_generation", {
+          p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
           p_output_url: null, p_error_message: "O provedor concluiu sem retornar um arquivo de vídeo."
         });
         return NextResponse.json({ status: "failed", error: "O provedor não retornou o vídeo. Os créditos foram devolvidos." });
       }
-      await supabase.rpc("finish_video_generation", {
-        p_generation_id: generation.id, p_provider_job_id: generation.provider_job_id,
+      await admin.rpc("finish_video_generation", {
+        p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
         p_output_url: videoUrl, p_error_message: null
       });
       return NextResponse.json({ status: "completed", videoUrl });
     }
 
-    await supabase.rpc("finish_video_generation", {
-      p_generation_id: generation.id, p_provider_job_id: generation.provider_job_id,
+    await admin.rpc("finish_video_generation", {
+      p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
       p_output_url: null, p_error_message: null
     });
     return NextResponse.json({ status: statusData.status === "IN_PROGRESS" ? "processing" : "queued", queuePosition: statusData.queue_position ?? null });

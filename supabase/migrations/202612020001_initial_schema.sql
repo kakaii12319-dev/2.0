@@ -45,6 +45,11 @@ alter table public.profiles enable row level security;
 alter table public.credit_transactions enable row level security;
 alter table public.generations enable row level security;
 
+-- Permissões SQL para usuários autenticados; o RLS continua limitando cada usuário às próprias linhas.
+grant select on table public.profiles to authenticated;
+grant select on table public.credit_transactions to authenticated;
+grant select on table public.generations to authenticated;
+
 drop policy if exists "Users can read own profile" on public.profiles;
 create policy "Users can read own profile" on public.profiles for select using (auth.uid() = id);
 drop policy if exists "Users can read own credit history" on public.credit_transactions;

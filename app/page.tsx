@@ -104,7 +104,7 @@ export default function Home() {
       if (!response.ok) throw new Error(result.error || "Não foi possível iniciar a geração.");
       setCredits(typeof result.balance === "number" ? result.balance : credits);
       setGeneration({ id: result.generationId, status: "queued" });
-      setNotice("Pedido enviado ao Kling 2.6 Pro. A geração pode levar alguns minutos; esta página acompanhará o processamento.");
+      setNotice("Pedido enviado ao Agnes Video 2.5 Flash. A geração pode levar alguns minutos; esta página acompanhará o processamento.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Erro ao iniciar a geração.");
     } finally {
@@ -151,7 +151,7 @@ export default function Home() {
         <header className="topbar">
           <button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menu"><Menu size={20} /></button>
           <div className="breadcrumb">Workspace <span>/</span> <b>Visão geral</b></div>
-          <div className="top-actions"><a className="account-link" href="/account">Minha conta</a><div className="status-pill"><i /> Kling 2.6 Pro</div><button className="icon-button" aria-label="Notificações"><Bell size={18} /></button><div className="top-avatar">N</div></div>
+          <div className="top-actions"><a className="account-link" href="/account">Minha conta</a><div className="status-pill"><i /> Agnes Video 2.5 Flash</div><button className="icon-button" aria-label="Notificações"><Bell size={18} /></button><div className="top-avatar">N</div></div>
         </header>
 
         <div className="content-wrap">
@@ -183,7 +183,7 @@ export default function Home() {
             <div className="project-grid">{projects.map((project, index) => <article className="project-card" key={project.title}><div className={`project-art art-${project.tone}`}><div className="art-glow" /><div className="art-symbol">{index === 0 ? <Film size={30} /> : index === 1 ? <ImageIcon size={30} /> : <Mic2 size={30} />}</div><span className="project-status">{project.status}</span></div><div className="project-info"><div><strong>{project.title}</strong><span>{project.kind}</span></div><small>{project.date}</small></div></article>)}</div>
           </section>
 
-          <section className="bottom-banner"><div className="banner-icon"><Clapperboard size={22} /></div><div><strong>Seu primeiro motor de vídeo está conectado.</strong><p>Texto para vídeo com Kling 2.6 Pro. Os outros modos chegam nas próximas etapas.</p></div><span className="banner-sparkle"><Sparkles size={24} /></span></section>
+          <section className="bottom-banner"><div className="banner-icon"><Clapperboard size={22} /></div><div><strong>Seu primeiro motor de vídeo está conectado.</strong><p>Texto para vídeo com Agnes Video 2.5 Flash. Os outros modos chegam nas próximas etapas.</p></div><span className="banner-sparkle"><Sparkles size={24} /></span></section>
           <footer>© 2026 Novo AI Studio <span>Feito para dar vida às suas ideias.</span></footer>
         </div>
       </section>

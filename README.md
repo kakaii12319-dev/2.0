@@ -29,3 +29,7 @@ Copie `.env.example` para `.env.local` e preencha somente quando os serviços fo
 4. Créditos transacionais e prevenção de saldo negativo.
 5. Assinaturas e webhooks de pagamento.
 6. Painel administrativo e implantação.
+
+
+## Autenticação e banco de dados
+Consulte [SUPABASE_SETUP.md](./SUPABASE_SETUP.md) para configurar cadastro, login, perfil e créditos iniciais. Execute a migração SQL antes de testar o login.

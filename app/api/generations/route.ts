@@ -4,19 +4,20 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MODEL = "fal-ai/kling-video/v2.6/pro/text-to-video";
+const MODEL = "agnes-video-2.5-flash";
+const AGNES_URL = "https://apihub.agnes-ai.com";
 
 export async function POST(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
   if (!token) return NextResponse.json({ error: "Faça login para gerar um vídeo." }, { status: 401 });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const falKey = process.env.FAL_KEY;
+  const agnesKey = process.env.AGNES_API_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !anonKey) return NextResponse.json({ error: "Supabase não está configurado no servidor." }, { status: 503 });
   if (!serviceRoleKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY não está configurada no Render." }, { status: 503 });
-  if (!falKey) return NextResponse.json({ error: "Integração fal.ai pendente. Configure FAL_KEY nas variáveis do Render." }, { status: 503 });
+  if (!agnesKey) return NextResponse.json({ error: "Configure AGNES_API_KEY nas variáveis do Render." }, { status: 503 });
 
   const supabase = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -48,34 +49,39 @@ export async function POST(request: NextRequest) {
   const generationId = reservation.generation_id as string;
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
-    const falResponse = await fetch(`https://queue.fal.run/${MODEL}`, {
+    const providerResponse = await fetch(`${AGNES_URL}/v1/videos`, {
       method: "POST",
-      headers: { Authorization: `Key ${falKey}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${agnesKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        prompt, duration: String(duration), aspect_ratio: aspectRatio,
-        enable_safety_checker: true, generate_audio: true,
-        negative_prompt: "blur, distort, low quality, watermark, text artifacts"
+        model: MODEL,
+        prompt,
+        mode: "text",
+        seconds: String(duration),
+        size: "720P",
+        aspect_ratio: aspectRatio
       }),
-      signal: AbortSignal.timeout(25000)
+      signal: AbortSignal.timeout(30000)
     });
-    const falData = await falResponse.json();
-    if (!falResponse.ok || !falData.request_id) {
+    const providerData = await providerResponse.json().catch(() => ({}));
+    const videoId = providerData.video_id || providerData.id;
+    if (!providerResponse.ok || !videoId) {
+      const providerMessage = providerData.message || providerData.error?.message || providerData.error || "O provedor recusou a solicitação.";
       await admin.rpc("finish_video_generation", {
         p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null, p_output_url: null,
-        p_error_message: falData.detail || falData.error || "O provedor recusou a solicitação."
+        p_error_message: String(providerMessage)
       });
-      return NextResponse.json({ error: "O provedor não aceitou a geração. Seus créditos foram devolvidos.", details: falData.detail || falData.error || "Falha no provedor." }, { status: 502 });
+      return NextResponse.json({ error: "A Agnes AI não aceitou a geração. Seus créditos foram devolvidos.", details: String(providerMessage) }, { status: 502 });
     }
 
     await admin.rpc("finish_video_generation", {
-      p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: falData.request_id,
+      p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: String(videoId),
       p_output_url: null, p_error_message: null
     });
-    return NextResponse.json({ generationId, requestId: falData.request_id, creditsCharged: credits, balance: reservation.credits, status: falData.status || "IN_QUEUE" });
+    return NextResponse.json({ generationId, requestId: String(videoId), creditsCharged: credits, balance: reservation.credits, status: "queued" });
   } catch (error) {
     await admin.rpc("finish_video_generation", {
       p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null, p_output_url: null,
-      p_error_message: error instanceof Error ? error.message : "Falha de conexão com o provedor."
+      p_error_message: error instanceof Error ? error.message : "Falha de conexão com a Agnes AI."
     });
     return NextResponse.json({ error: "Não foi possível iniciar a geração. Os créditos foram devolvidos." }, { status: 502 });
   }

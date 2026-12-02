@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
   const generationId = reservation.generation_id as string;
 
   try {
-    let providerResponse: Response;
+    let providerResponse: Response | null = null;
     let providerData: any = {};
     let videoId: string | undefined;
     let responseText = "";
@@ -109,8 +109,8 @@ export async function POST(request: NextRequest) {
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
 
-    if (!providerResponse!.ok || !videoId) {
-      const detail = providerError(providerData, providerResponse!.status);
+    if (!providerResponse || !providerResponse.ok || !videoId) {
+      const detail = providerError(providerData, providerResponse?.status ?? 502);
       console.error("[generation] Agnes rejected request:", {
         generationId,
         httpStatus: providerResponse.status,

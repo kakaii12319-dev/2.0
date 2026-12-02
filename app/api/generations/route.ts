@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 const MODEL = "fal-ai/kling-video/v2.6/pro/text-to-video";
 
 export async function POST(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return NextResponse.json({ error: "Faça login para gerar um vídeo." }, { status: 401 });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -60,21 +60,21 @@ export async function POST(request: NextRequest) {
     });
     const falData = await falResponse.json();
     if (!falResponse.ok || !falData.request_id) {
-      await supabase.rpc("finish_video_generation", {
-        p_generation_id: generationId, p_provider_job_id: null, p_output_url: null,
+      await admin.rpc("finish_video_generation", {
+        p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null, p_output_url: null,
         p_error_message: falData.detail || falData.error || "O provedor recusou a solicitação."
       });
       return NextResponse.json({ error: "O provedor não aceitou a geração. Seus créditos foram devolvidos.", details: falData.detail || falData.error || "Falha no provedor." }, { status: 502 });
     }
 
-    await supabase.rpc("finish_video_generation", {
-      p_generation_id: generationId, p_provider_job_id: falData.request_id,
+    await admin.rpc("finish_video_generation", {
+      p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: falData.request_id,
       p_output_url: null, p_error_message: null
     });
     return NextResponse.json({ generationId, requestId: falData.request_id, creditsCharged: credits, balance: reservation.credits, status: falData.status || "IN_QUEUE" });
   } catch (error) {
-    await supabase.rpc("finish_video_generation", {
-      p_generation_id: generationId, p_provider_job_id: null, p_output_url: null,
+    await admin.rpc("finish_video_generation", {
+      p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null, p_output_url: null,
       p_error_message: error instanceof Error ? error.message : "Falha de conexão com o provedor."
     });
     return NextResponse.json({ error: "Não foi possível iniciar a geração. Os créditos foram devolvidos." }, { status: 502 });

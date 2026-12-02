@@ -29,7 +29,7 @@ export default function LoginPage() {
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        window.location.href = "/";
+        window.location.href = "/account";
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível concluir. Tente novamente.");

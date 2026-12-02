@@ -47,19 +47,12 @@ alter table public.generations enable row level security;
 
 drop policy if exists "Users can read own profile" on public.profiles;
 create policy "Users can read own profile" on public.profiles for select using (auth.uid() = id);
-drop policy if exists "Users can update own profile name" on public.profiles;
-create policy "Users can update own profile name" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
-
 drop policy if exists "Users can read own credit history" on public.credit_transactions;
 create policy "Users can read own credit history" on public.credit_transactions for select using (auth.uid() = user_id);
 
 drop policy if exists "Users can read own generations" on public.generations;
 create policy "Users can read own generations" on public.generations for select using (auth.uid() = user_id);
-drop policy if exists "Users can create own generations" on public.generations;
-create policy "Users can create own generations" on public.generations for insert with check (auth.uid() = user_id);
-drop policy if exists "Users can update own generations" on public.generations;
-create policy "Users can update own generations" on public.generations for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
+-- Escritas em gerações serão feitas por rotas de servidor autenticadas, não pelo navegador.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql

@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
       const detail = providerError(providerData, providerResponse?.status ?? 502);
       console.error("[generation] Agnes rejected request:", {
         generationId,
-        httpStatus: providerResponse.status,
+        httpStatus: providerResponse?.status ?? 502,
         response: JSON.stringify(providerData).slice(0, 1500)
       });
       try {

@@ -5,7 +5,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MODEL = "agnes-video-2.5-flash";
-const AGNES_URL = "https://apihub.agnes-ai.com";
+const AGNES_URL = process.env.AGNES_BASE_URL || "https://apihub.agnes-ai.com";
+
+function providerError(data: any, status: number) {
+  const detail = data?.message || data?.error?.message || data?.error || data?.detail || data?.code;
+  const text = typeof detail === "string" ? detail : JSON.stringify(detail ?? data);
+  return `Agnes HTTP ${status}: ${(text || "Resposta sem mensagem").slice(0, 1200)}`;
+}
 
 async function finishGeneration(
   admin: SupabaseClient<any>,
@@ -25,7 +31,7 @@ async function finishGeneration(
 }
 
 export async function POST(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
   if (!token) return NextResponse.json({ error: "Faça login para gerar um vídeo." }, { status: 401 });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -50,11 +56,12 @@ export async function POST(request: NextRequest) {
   const aspectRatio = body.aspectRatio || "16:9";
   const duration = Number(body.duration || 5);
   if (prompt.length < 8 || prompt.length > 2000) return NextResponse.json({ error: "A descrição deve ter entre 8 e 2.000 caracteres." }, { status: 400 });
-  if (!["16:9", "9:16", "1:1"].includes(aspectRatio) || ![5, 10].includes(duration)) {
-    return NextResponse.json({ error: "Formato ou duração não suportados pelo modelo." }, { status: 400 });
+  // Agnes Video 2.5 Flash accepts 4–12 seconds and 720P only.
+  if (!["16:9", "9:16", "1:1"].includes(aspectRatio) || !Number.isInteger(duration) || duration < 4 || duration > 12) {
+    return NextResponse.json({ error: "Use duração entre 4 e 12 segundos e um formato de tela suportado." }, { status: 400 });
   }
 
-  const credits = duration === 5 ? 10 : 18;
+  const credits = duration <= 5 ? 10 : 18;
   const { data: reservation, error: reserveError } = await supabase.rpc("start_video_generation", {
     p_prompt: prompt, p_aspect_ratio: aspectRatio, p_duration_seconds: duration, p_credits: credits
   });
@@ -71,28 +78,47 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { Authorization: `Bearer ${agnesKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: MODEL, prompt, mode: "text", seconds: String(duration), size: "720P", aspect_ratio: aspectRatio
+        model: MODEL,
+        prompt,
+        mode: "text",
+        seconds: String(duration),
+        size: "720P",
+        aspect_ratio: aspectRatio,
+        n: 1
       }),
       signal: AbortSignal.timeout(30000)
     });
-    const providerData = await providerResponse.json().catch(() => ({}));
-    const videoId = providerData.video_id || providerData.id;
 
+    const responseText = await providerResponse.text();
+    let providerData: any = {};
+    try { providerData = responseText ? JSON.parse(responseText) : {}; }
+    catch { providerData = { raw: responseText.slice(0, 1200) }; }
+
+    const videoId = providerData.video_id || providerData.id;
     if (!providerResponse.ok || !videoId) {
-      const providerMessage = providerData.message || providerData.error?.message || providerData.error || "O provedor recusou a solicitação.";
+      const detail = providerError(providerData, providerResponse.status);
+      console.error("[generation] Agnes rejected request:", {
+        generationId,
+        httpStatus: providerResponse.status,
+        response: JSON.stringify(providerData).slice(0, 1500)
+      });
       try {
         await finishGeneration(admin, {
           p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null,
-          p_output_url: null, p_error_message: String(providerMessage)
+          p_output_url: null, p_error_message: detail
         });
       } catch (refundError) {
         return NextResponse.json({
           error: "A Agnes recusou a geração e o banco não confirmou o estorno. Não tente novamente; contate o suporte.",
-          providerDetails: String(providerMessage),
+          providerDetails: detail,
           databaseDetails: refundError instanceof Error ? refundError.message : "Falha desconhecida no estorno."
         }, { status: 500 });
       }
-      return NextResponse.json({ error: "A Agnes AI não aceitou a geração. Os créditos foram devolvidos.", details: String(providerMessage) }, { status: 502 });
+      return NextResponse.json({
+        error: "A Agnes AI não aceitou a geração. Os créditos foram devolvidos.",
+        details: detail,
+        generationId
+      }, { status: 502 });
     }
 
     await finishGeneration(admin, {

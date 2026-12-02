@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 const MODEL = "agnes-video-2.5-flash";
 const AGNES_URL = process.env.AGNES_BASE_URL || "https://apihub.agnes-ai.com";
 
-async function finishGeneration(admin: ReturnType<typeof createClient>, params: {
+async function finishGeneration(admin: SupabaseClient<any>, params: {
   p_generation_id: string;
   p_user_id: string;
   p_provider_job_id: string | null;

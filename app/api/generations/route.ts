@@ -37,9 +37,7 @@ export async function POST(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const agnesKey = process.env.AGNES_API_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !anonKey) return NextResponse.json({ error: "Supabase não está configurado no servidor." }, { status: 503 });
-  if (!serviceRoleKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY não está configurada no Render." }, { status: 503 });
   if (!agnesKey) return NextResponse.json({ error: "Configure AGNES_API_KEY nas variáveis do Render." }, { status: 503 });
 
   const supabase = createClient(supabaseUrl, anonKey, {
@@ -71,7 +69,6 @@ export async function POST(request: NextRequest) {
   }
 
   const generationId = reservation.generation_id as string;
-  const admin = createClient<any>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   try {
     const providerResponse = await fetch(`${AGNES_URL}/v1/videos`, {
@@ -103,7 +100,7 @@ export async function POST(request: NextRequest) {
         response: JSON.stringify(providerData).slice(0, 1500)
       });
       try {
-        await finishGeneration(admin, {
+        await finishGeneration(supabase, {
           p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null,
           p_output_url: null, p_error_message: detail
         });
@@ -121,7 +118,7 @@ export async function POST(request: NextRequest) {
       }, { status: 502 });
     }
 
-    await finishGeneration(admin, {
+    await finishGeneration(supabase, {
       p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: String(videoId),
       p_output_url: null, p_error_message: null
     });
@@ -129,7 +126,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Falha de conexão com a Agnes AI.";
     try {
-      await finishGeneration(admin, {
+      await finishGeneration(supabase, {
         p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null,
         p_output_url: null, p_error_message: message
       });

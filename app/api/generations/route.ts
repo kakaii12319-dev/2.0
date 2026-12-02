@@ -7,8 +7,25 @@ export const dynamic = "force-dynamic";
 const MODEL = "agnes-video-2.5-flash";
 const AGNES_URL = "https://apihub.agnes-ai.com";
 
+async function finishGeneration(
+  admin: ReturnType<typeof createClient>,
+  params: {
+    p_generation_id: string;
+    p_user_id: string;
+    p_provider_job_id: string | null;
+    p_output_url: string | null;
+    p_error_message: string | null;
+  }
+) {
+  const { error } = await admin.rpc("finish_video_generation", params);
+  if (error) {
+    console.error("[generation] finish_video_generation failed:", error.message);
+    throw new Error(`Não foi possível atualizar a geração no banco: ${error.message}`);
+  }
+}
+
 export async function POST(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
   if (!token) return NextResponse.json({ error: "Faça login para gerar um vídeo." }, { status: 401 });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -48,41 +65,54 @@ export async function POST(request: NextRequest) {
 
   const generationId = reservation.generation_id as string;
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
   try {
     const providerResponse = await fetch(`${AGNES_URL}/v1/videos`, {
       method: "POST",
       headers: { Authorization: `Bearer ${agnesKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: MODEL,
-        prompt,
-        mode: "text",
-        seconds: String(duration),
-        size: "720P",
-        aspect_ratio: aspectRatio
+        model: MODEL, prompt, mode: "text", seconds: String(duration), size: "720P", aspect_ratio: aspectRatio
       }),
       signal: AbortSignal.timeout(30000)
     });
     const providerData = await providerResponse.json().catch(() => ({}));
     const videoId = providerData.video_id || providerData.id;
+
     if (!providerResponse.ok || !videoId) {
       const providerMessage = providerData.message || providerData.error?.message || providerData.error || "O provedor recusou a solicitação.";
-      await admin.rpc("finish_video_generation", {
-        p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null, p_output_url: null,
-        p_error_message: String(providerMessage)
-      });
-      return NextResponse.json({ error: "A Agnes AI não aceitou a geração. Seus créditos foram devolvidos.", details: String(providerMessage) }, { status: 502 });
+      try {
+        await finishGeneration(admin, {
+          p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null,
+          p_output_url: null, p_error_message: String(providerMessage)
+        });
+      } catch (refundError) {
+        return NextResponse.json({
+          error: "A Agnes recusou a geração e o banco não confirmou o estorno. Não tente novamente; contate o suporte.",
+          providerDetails: String(providerMessage),
+          databaseDetails: refundError instanceof Error ? refundError.message : "Falha desconhecida no estorno."
+        }, { status: 500 });
+      }
+      return NextResponse.json({ error: "A Agnes AI não aceitou a geração. Os créditos foram devolvidos.", details: String(providerMessage) }, { status: 502 });
     }
 
-    await admin.rpc("finish_video_generation", {
+    await finishGeneration(admin, {
       p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: String(videoId),
       p_output_url: null, p_error_message: null
     });
     return NextResponse.json({ generationId, requestId: String(videoId), creditsCharged: credits, balance: reservation.credits, status: "queued" });
   } catch (error) {
-    await admin.rpc("finish_video_generation", {
-      p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null, p_output_url: null,
-      p_error_message: error instanceof Error ? error.message : "Falha de conexão com a Agnes AI."
-    });
-    return NextResponse.json({ error: "Não foi possível iniciar a geração. Os créditos foram devolvidos." }, { status: 502 });
+    const message = error instanceof Error ? error.message : "Falha de conexão com a Agnes AI.";
+    try {
+      await finishGeneration(admin, {
+        p_generation_id: generationId, p_user_id: authData.user.id, p_provider_job_id: null,
+        p_output_url: null, p_error_message: message
+      });
+    } catch (refundError) {
+      return NextResponse.json({
+        error: "Falha ao iniciar a geração e o banco não confirmou o estorno. Não tente novamente; contate o suporte.",
+        details: refundError instanceof Error ? refundError.message : "Falha desconhecida no estorno."
+      }, { status: 500 });
+    }
+    return NextResponse.json({ error: "Não foi possível iniciar a geração. Os créditos foram devolvidos.", details: message }, { status: 502 });
   }
 }

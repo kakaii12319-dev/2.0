@@ -13,7 +13,9 @@ export async function POST(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const falKey = process.env.FAL_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !anonKey) return NextResponse.json({ error: "Supabase não está configurado no servidor." }, { status: 503 });
+  if (!serviceRoleKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY não está configurada no Render." }, { status: 503 });
   if (!falKey) return NextResponse.json({ error: "Integração fal.ai pendente. Configure FAL_KEY nas variáveis do Render." }, { status: 503 });
 
   const supabase = createClient(supabaseUrl, anonKey, {
@@ -44,6 +46,7 @@ export async function POST(request: NextRequest) {
   }
 
   const generationId = reservation.generation_id as string;
+  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
     const falResponse = await fetch(`https://queue.fal.run/${MODEL}`, {
       method: "POST",

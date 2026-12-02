@@ -4,17 +4,18 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MODEL = "fal-ai/kling-video/v2.6/pro/text-to-video";
+const MODEL = "agnes-video-2.5-flash";
+const AGNES_URL = "https://apihub.agnes-ai.com";
 
 export async function GET(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
   if (!token) return NextResponse.json({ error: "Faça login para continuar." }, { status: 401 });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const falKey = process.env.FAL_KEY;
+  const agnesKey = process.env.AGNES_API_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !anonKey || !falKey || !serviceRoleKey) return NextResponse.json({ error: "Integração não configurada no servidor." }, { status: 503 });
+  if (!supabaseUrl || !anonKey || !agnesKey || !serviceRoleKey) return NextResponse.json({ error: "Integração não configurada no servidor." }, { status: 503 });
 
   const supabase = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -38,29 +39,22 @@ export async function GET(request: NextRequest) {
   if (!generation.provider_job_id) return NextResponse.json({ status: generation.status });
 
   try {
-    const statusResponse = await fetch(`https://queue.fal.run/${MODEL}/requests/${generation.provider_job_id}/status`, {
-      headers: { Authorization: `Key ${falKey}` }, cache: "no-store", signal: AbortSignal.timeout(15000)
+    const statusUrl = new URL(`${AGNES_URL}/agnesapi`);
+    statusUrl.searchParams.set("video_id", generation.provider_job_id);
+    statusUrl.searchParams.set("model_name", MODEL);
+    const providerResponse = await fetch(statusUrl, {
+      headers: { Authorization: `Bearer ${agnesKey}` }, cache: "no-store", signal: AbortSignal.timeout(20000)
     });
-    const statusData = await statusResponse.json();
-    if (!statusResponse.ok) return NextResponse.json({ error: "Não foi possível consultar o processamento." }, { status: 502 });
+    const providerData = await providerResponse.json().catch(() => ({}));
+    if (!providerResponse.ok) return NextResponse.json({ error: "Não foi possível consultar o processamento." }, { status: 502 });
 
-    if (statusData.status === "COMPLETED") {
-      if (statusData.error) {
+    const providerStatus = String(providerData.status || "").toLowerCase();
+    if (providerStatus === "completed") {
+      const videoUrl = providerData.url;
+      if (typeof videoUrl !== "string" || !videoUrl) {
         await admin.rpc("finish_video_generation", {
           p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
-          p_output_url: null, p_error_message: String(statusData.error)
-        });
-        return NextResponse.json({ status: "failed", error: "A geração falhou. Os créditos foram devolvidos." });
-      }
-      const resultResponse = await fetch(`https://queue.fal.run/${MODEL}/requests/${generation.provider_job_id}`, {
-        headers: { Authorization: `Key ${falKey}` }, cache: "no-store", signal: AbortSignal.timeout(15000)
-      });
-      const resultData = await resultResponse.json();
-      const videoUrl = resultData.video?.url;
-      if (!resultResponse.ok || typeof videoUrl !== "string") {
-        await admin.rpc("finish_video_generation", {
-          p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
-          p_output_url: null, p_error_message: "O provedor concluiu sem retornar um arquivo de vídeo."
+          p_output_url: null, p_error_message: "A Agnes AI concluiu sem retornar a URL do vídeo."
         });
         return NextResponse.json({ status: "failed", error: "O provedor não retornou o vídeo. Os créditos foram devolvidos." });
       }
@@ -71,11 +65,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ status: "completed", videoUrl });
     }
 
-    await admin.rpc("finish_video_generation", {
-      p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
-      p_output_url: null, p_error_message: null
-    });
-    return NextResponse.json({ status: statusData.status === "IN_PROGRESS" ? "processing" : "queued", queuePosition: statusData.queue_position ?? null });
+    if (providerStatus === "failed") {
+      const message = String(providerData.error || providerData.message || "A geração falhou na Agnes AI.");
+      await admin.rpc("finish_video_generation", {
+        p_generation_id: generation.id, p_user_id: authData.user.id, p_provider_job_id: generation.provider_job_id,
+        p_output_url: null, p_error_message: message
+      });
+      return NextResponse.json({ status: "failed", error: "A geração falhou. Os créditos foram devolvidos." });
+    }
+
+    return NextResponse.json({ status: "processing" });
   } catch {
     return NextResponse.json({ error: "Falha temporária ao consultar a geração." }, { status: 502 });
   }

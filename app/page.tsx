@@ -76,7 +76,7 @@ export default function Home() {
         <header className="topbar">
           <button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menu"><Menu size={20} /></button>
           <div className="breadcrumb">Workspace <span>/</span> <b>Visão geral</b></div>
-          <div className="top-actions"><div className="status-pill"><i /> Ambiente de demonstração</div><button className="icon-button" aria-label="Notificações"><Bell size={18} /></button><div className="top-avatar">N</div></div>
+          <div className="top-actions"><a className="account-link" href="/login">Entrar / Criar conta</a><div className="status-pill"><i /> Ambiente de demonstração</div><button className="icon-button" aria-label="Notificações"><Bell size={18} /></button><div className="top-avatar">N</div></div>
         </header>
 
         <div className="content-wrap">

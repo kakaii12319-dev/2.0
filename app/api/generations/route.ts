@@ -71,29 +71,46 @@ export async function POST(request: NextRequest) {
   const generationId = reservation.generation_id as string;
 
   try {
-    const providerResponse = await fetch(`${AGNES_URL}/v1/videos`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${agnesKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        prompt,
-        mode: "text",
-        seconds: String(duration),
-        size: "720P",
-        aspect_ratio: aspectRatio,
-        n: 1
-      }),
-      signal: AbortSignal.timeout(30000)
-    });
-
-    const responseText = await providerResponse.text();
+    let providerResponse: Response;
     let providerData: any = {};
-    try { providerData = responseText ? JSON.parse(responseText) : {}; }
-    catch { providerData = { raw: responseText.slice(0, 1200) }; }
+    let videoId: string | undefined;
+    let responseText = "";
 
-    const videoId = providerData.video_id || providerData.id;
-    if (!providerResponse.ok || !videoId) {
-      const detail = providerError(providerData, providerResponse.status);
+    // A fila cheia da Agnes é uma recusa antes da criação do job (sem video_id).
+    // Repetir somente esse caso, com backoff, evita novas cobranças e dá tempo à fila.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      providerResponse = await fetch(`${AGNES_URL}/v1/videos`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${agnesKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: MODEL,
+          prompt,
+          mode: "text",
+          seconds: String(duration),
+          size: "720P",
+          aspect_ratio: aspectRatio,
+          n: 1
+        }),
+        signal: AbortSignal.timeout(30000)
+      });
+
+      responseText = await providerResponse.text();
+      try { providerData = responseText ? JSON.parse(responseText) : {}; }
+      catch { providerData = { raw: responseText.slice(0, 1200) }; }
+
+      videoId = providerData.video_id || providerData.id;
+      if (providerResponse.ok && videoId) break;
+
+      const queueIsFull = providerResponse.status === 503 && providerData?.code === "video_queue_full";
+      if (!queueIsFull || attempt === 3) break;
+
+      const waitMs = attempt * 30000; // 30s, depois 60s
+      console.warn(`[generation] Agnes queue full; retry ${attempt + 1}/3 in ${waitMs / 1000}s`);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+
+    if (!providerResponse!.ok || !videoId) {
+      const detail = providerError(providerData, providerResponse!.status);
       console.error("[generation] Agnes rejected request:", {
         generationId,
         httpStatus: providerResponse.status,

@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
     .eq("id", userData.user.id)
     .single();
 
-  if (error) return NextResponse.json({ error: "Perfil ainda não disponível. Confira a migração do banco de dados." }, { status: 503 });
+  if (error) return NextResponse.json({ error: "Falha ao consultar o perfil.", code: error.code, details: error.message, hint: error.hint }, { status: 503 });
+  if (!profile) return NextResponse.json({ error: "Perfil não encontrado para este usuário.", code: "PROFILE_NOT_FOUND" }, { status: 404 });
   return NextResponse.json({ user: { id: userData.user.id, email: userData.user.email }, profile });
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ const MODEL = "agnes-video-2.5-flash";
 const AGNES_URL = "https://apihub.agnes-ai.com";
 
 async function finishGeneration(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient<any>,
   params: {
     p_generation_id: string;
     p_user_id: string;
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
   }
 
   const generationId = reservation.generation_id as string;
-  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const admin = createClient<any>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   try {
     const providerResponse = await fetch(`${AGNES_URL}/v1/videos`, {

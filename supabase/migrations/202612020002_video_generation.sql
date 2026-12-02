@@ -45,6 +45,7 @@ $$;
 
 create or replace function public.finish_video_generation(
   p_generation_id uuid,
+  p_user_id uuid,
   p_provider_job_id text,
   p_output_url text,
   p_error_message text default null
@@ -55,10 +56,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_user uuid := auth.uid();
+  v_user uuid := p_user_id;
   v_row public.generations%rowtype;
 begin
-  if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
+  if coalesce(auth.role(), '') <> 'service_role' then raise exception 'SERVER_ONLY'; end if;
+  if v_user is null then raise exception 'USER_REQUIRED'; end if;
   select * into v_row from public.generations
   where id = p_generation_id and user_id = v_user
   for update;
@@ -92,6 +94,6 @@ end;
 $$;
 
 revoke all on function public.start_video_generation(text, text, integer, integer) from public;
-revoke all on function public.finish_video_generation(uuid, text, text, text) from public;
+revoke all on function public.finish_video_generation(uuid, uuid, text, text, text) from public, authenticated;
 grant execute on function public.start_video_generation(text, text, integer, integer) to authenticated;
-grant execute on function public.finish_video_generation(uuid, text, text, text) to authenticated;
+grant execute on function public.finish_video_generation(uuid, uuid, text, text, text) to service_role;

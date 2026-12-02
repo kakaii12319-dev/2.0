@@ -25,7 +25,7 @@ export default function AccountPage() {
       if (!session) { router.replace("/login"); return; }
       const response = await fetch("/api/account", { headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store" });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Não foi possível carregar sua conta.");
+      if (!response.ok) { const diagnostic = [result.error, result.code ? `Código: ${result.code}` : "", result.details ? `Detalhes: ${result.details}` : "", result.hint ? `Orientação: ${result.hint}` : ""].filter(Boolean).join(" "); throw new Error(diagnostic || "Não foi possível carregar sua conta."); }
       setAccount(result);
       const { data, error: historyError } = await supabase.from("credit_transactions").select("id, amount, reason, created_at").order("created_at", { ascending: false }).limit(10);
       if (historyError) throw historyError;

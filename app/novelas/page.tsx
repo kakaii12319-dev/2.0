@@ -202,7 +202,7 @@ export default function NovelasPage() {
           <div className="novel-cast-form">
             <input className="novel-title-input" placeholder="Nome do personagem (ex.: Ana)" value={characterName} onChange={e => setCharacterName(e.target.value)} maxLength={35} />
             <input className="novel-title-input" placeholder="Aparência (ex.: cabelo castanho, olhos verdes...)" value={characterDescription} onChange={e => setCharacterDescription(e.target.value)} maxLength={180} />
-            <input ref={characterInput} type="file" accept="image/*" hidden onChange={e => { void addCharacter(e.target.files?.[0]).catch(err => setError(err.message)); e.currentTarget.value = ""; }} />
+            <input ref={characterInput} type="file" accept="image/*" hidden onChange={e => { void addCharacter(e.target.files?.[0]).catch(err => setError(err instanceof Error ? err.message : "Não foi possível salvar o personagem.")); e.currentTarget.value = ""; }} />
             <button className="novel-add" onClick={() => characterInput.current?.click()}><Plus size={16} /> Salvar personagem com foto</button>
           </div>
           {cast.length > 0 && <div className="novel-cast">{cast.map(character => <article className="novel-character" key={character.id}><img src={character.photo} alt={character.name} /><div><b>{character.name}</b><small>{character.description || "Referência visual salva"}</small><button onClick={() => addCharacterScene(character)} disabled={scenes.length >= 8}>Usar foto em uma cena</button></div><button className="novel-remove-character" onClick={() => removeCharacter(character.id)} aria-label="Excluir personagem">×</button></article>)}</div>}

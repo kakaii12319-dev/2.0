@@ -126,7 +126,7 @@ export default function Home() {
         <nav className="nav-list">
           <a className="nav-item active" href="#studio"><LayoutDashboard size={18} /> Visão geral</a>
           <a className="nav-item" href="#studio"><WandSparkles size={18} /> Criar com IA <span className="nav-new">NOVO</span></a>
-          <a className="nav-item" href="#projects"><Layers3 size={18} /> Meus projetos</a>
+          <a className="nav-item" href="#projects"><Layers3 size={18} /> Meus projetos</a>\n          <a className="nav-item" href="/novelas"><Clapperboard size={18} /> Novo Story <span className="nav-new">GRÁTIS</span></a>
         </nav>
         <div className="workspace-label tools-label">FERRAMENTAS</div>
         <nav className="nav-list">
